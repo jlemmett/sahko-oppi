@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AC Phasor Lab — Time Domain ↔ Complex Plane</title>
+<style>
+  :root{
+    --bg:#0d1117;
+    --panel:#141a22;
+    --panel-edge:#1f2937;
+    --grid:#22303f;
+    --grid-strong:#2e3f52;
+    --ink:#d7e1ec;
+    --muted:#7d8c9c;
+    --voltage:#ff5f56;
+    --current:#4ea3ff;
+    --p-col:#5fd394;
+    --q-col:#c792ea;
+    --s-col:#ffce6b;
+    --accent:#9fb6cc;
+    --mono:"SF Mono","JetBrains Mono","Cascadia Code","Fira Code",ui-monospace,Menlo,Consolas,monospace;
+    --sans:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--bg);color:var(--ink);font-family:var(--sans);min-height:100%}
+  body{padding:14px 16px 26px}
+
+  header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:14px;border-bottom:1px solid var(--panel-edge);padding-bottom:10px}
+  header h1{font-size:17px;font-weight:600;letter-spacing:.04em}
+  header .fi{color:var(--muted);font-size:12.5px;font-style:italic}
+  header .live{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--muted)}
+  header .live b{color:var(--ink);font-weight:500}
+
+  .layout{display:grid;grid-template-columns:248px 1fr;gap:14px;align-items:start}
+
+  /* ---------- Panel chrome ---------- */
+  .panel{background:var(--panel);border:1px solid var(--panel-edge);border-radius:8px;overflow:hidden}
+  .panel h2{font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);
+    padding:9px 12px 8px;border-bottom:1px solid var(--panel-edge);display:flex;align-items:baseline;gap:8px}
+  .panel h2 .fi{font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted);font-style:italic;font-size:11px}
+  .panel .body{padding:10px 12px 12px}
+
+  /* ---------- Controls ---------- */
+  .controls .body{display:flex;flex-direction:column;gap:13px}
+  .ctl label{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:4px}
+  .ctl label output{font-family:var(--mono);color:var(--ink);font-size:12px}
+  .ctl.v label output{color:var(--voltage)}
+  .ctl.i label output{color:var(--current)}
+  input[type=range]{width:100%;appearance:none;-webkit-appearance:none;height:4px;border-radius:2px;background:var(--grid-strong);outline:none}
+  input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:15px;height:15px;border-radius:50%;background:var(--accent);border:2px solid var(--bg);cursor:pointer}
+  input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px rgba(159,182,204,.45)}
+  .ctl.v input[type=range]::-webkit-slider-thumb{background:var(--voltage)}
+  .ctl.i input[type=range]::-webkit-slider-thumb{background:var(--current)}
+  input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:var(--accent);border:2px solid var(--bg);cursor:pointer}
+  .ctl.v input[type=range]::-moz-range-thumb{background:var(--voltage)}
+  .ctl.i input[type=range]::-moz-range-thumb{background:var(--current)}
+
+  .group-rule{border:none;border-top:1px dashed var(--grid-strong)}
+  .row{display:flex;gap:8px;align-items:center}
+  button#playBtn{flex:1;font-family:var(--mono);font-size:13px;padding:8px 10px;border-radius:6px;cursor:pointer;
+    background:#1c2733;color:var(--ink);border:1px solid var(--grid-strong)}
+  button#playBtn:hover{background:#243140}
+  button#playBtn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  .toggles{display:flex;flex-direction:column;gap:7px;font-size:12.5px}
+  .toggles label{display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--ink)}
+  .toggles input{accent-color:var(--accent);width:14px;height:14px}
+  .swatch{width:18px;height:3px;border-radius:2px;display:inline-block}
+  .swatch.v{background:var(--voltage)} .swatch.i{background:var(--current)}
+  .hint{font-size:11px;color:var(--muted);line-height:1.45}
+
+  /* ---------- Main stage ---------- */
+  .stage{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);grid-template-rows:auto auto;gap:14px}
+  .stage .time{grid-column:1}
+  .stage .complex{grid-column:2;grid-row:1 / span 2}
+  .stage .bottomrow{grid-column:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:14px}
+
+  canvas{display:block;width:100%;height:auto;background:transparent;touch-action:none}
+  .formula{font-family:var(--mono);font-size:12px;color:var(--muted);padding:7px 12px;border-top:1px solid var(--panel-edge);line-height:1.5}
+  .formula .v{color:var(--voltage)} .formula .i{color:var(--current)}
+
+  /* ---------- Math sidebar ---------- */
+  .math .body{font-family:var(--mono);font-size:12.3px;line-height:1.55;display:flex;flex-direction:column;gap:10px}
+  .math h3{font-family:var(--sans);font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+  .math .blk{border-left:2px solid var(--grid-strong);padding-left:10px}
+  .math .blk.v{border-color:var(--voltage)} .math .blk.i{border-color:var(--current)} .math .blk.p{border-color:var(--s-col)}
+  .math .cv{color:var(--voltage)} .math .ci{color:var(--current)}
+  .math .cp{color:var(--p-col)} .math .cq{color:var(--q-col)} .math .cs{color:var(--s-col)}
+  .math i{font-style:italic}
+  sub,sup{font-size:.72em}
+
+  /* tooltip */
+  #tip{position:fixed;pointer-events:none;z-index:50;background:#1b2530;border:1px solid var(--grid-strong);
+    color:var(--ink);font-family:var(--mono);font-size:11.5px;line-height:1.5;padding:6px 8px;border-radius:5px;
+    box-shadow:0 4px 14px rgba(0,0,0,.45);display:none;white-space:pre}
+
+  @media (max-width:1080px){
+    .layout{grid-template-columns:1fr}
+    .stage{grid-template-columns:1fr}
+    .stage .complex{grid-column:1;grid-row:auto}
+    .stage .bottomrow{grid-template-columns:1fr}
+  }
+  @media (prefers-reduced-motion:reduce){
+    /* animation starts paused; handled in JS */
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>AC PHASOR LAB</h1>
+  <span class="fi">aikataso · osoitintaso · tehokolmio</span>
+  <span class="live">t = <b id="tRead">0.000</b> s &nbsp;·&nbsp; ωt = <b id="wtRead">0°</b></span>
+</header>
+
+<div class="layout">
+
+  <!-- Panel A: Controls -->
+  <section class="panel controls" aria-label="Control dashboard">
+    <h2>Controls <span class="fi">säätimet</span></h2>
+    <div class="body">
+      <div class="row">
+        <button id="playBtn" aria-pressed="true">⏸ Pause</button>
+      </div>
+
+      <div class="ctl v">
+        <label>V<sub>m</sub> — voltage amplitude <output id="oVm">100 V</output></label>
+        <input type="range" id="Vm" min="0" max="200" step="1" value="100">
+      </div>
+      <div class="ctl v">
+        <label>φ<sub>v</sub> — voltage phase <output id="oPv">0°</output></label>
+        <input type="range" id="Pv" min="-180" max="180" step="1" value="0">
+      </div>
+
+      <hr class="group-rule">
+
+      <div class="ctl i">
+        <label>I<sub>m</sub> — current amplitude <output id="oIm">5.0 A</output></label>
+        <input type="range" id="Im" min="0" max="10" step="0.1" value="5">
+      </div>
+      <div class="ctl i">
+        <label>φ<sub>i</sub> — current phase <output id="oPi">-45°</output></label>
+        <input type="range" id="Pi" min="-180" max="180" step="1" value="-45">
+      </div>
+
+      <hr class="group-rule">
+
+      <div class="ctl">
+        <label>f — frequency <output id="oF">0.50 Hz</output></label>
+        <input type="range" id="F" min="0.1" max="3" step="0.05" value="0.5">
+      </div>
+      <p class="hint">Real grids run at 50 Hz — here the clock is slowed so you can watch the phasors spin.</p>
+
+      <hr class="group-rule">
+
+      <div class="toggles">
+        <label><input type="checkbox" id="showV" checked><span class="swatch v"></span> voltage v(t), <b>V</b></label>
+        <label><input type="checkbox" id="showI" checked><span class="swatch i"></span> current i(t), <b>I</b></label>
+      </div>
+
+      <p class="hint">θ = φ<sub>v</sub> − φ<sub>i</sub> is the power-factor angle. Drag the phases apart and watch the power triangle open up.</p>
+    </div>
+  </section>
+
+  <!-- Main stage -->
+  <div class="stage">
+
+    <!-- Panel B: Time domain -->
+    <section class="panel time" aria-label="Time domain">
+      <h2>Time domain <span class="fi">aikataso</span></h2>
+      <canvas id="cTime" aria-label="Voltage and current waveforms versus time"></canvas>
+      <div class="formula">
+        <span class="v">v(t) = V<sub>m</sub> cos(2πf·t + φ<sub>v</sub>)</span> &nbsp;&nbsp;
+        <span class="i">i(t) = I<sub>m</sub> cos(2πf·t + φ<sub>i</sub>)</span>
+      </div>
+    </section>
+
+    <!-- Panel C: Complex plane -->
+    <section class="panel complex" aria-label="Complex plane">
+      <h2>Complex plane <span class="fi">osoitintaso · taajuustaso</span></h2>
+      <canvas id="cPlane" aria-label="Rotating voltage and current phasors"></canvas>
+      <div class="formula">
+        v(t) = Re{ <span class="v">V<sub>m</sub> e<sup>j(ωt+φ<sub>v</sub>)</sup></span> } — the dotted projection onto the Re axis <i>is</i> the waveform value.
+      </div>
+    </section>
+
+    <div class="bottomrow">
+      <!-- Panel D: Power triangle -->
+      <section class="panel ptri" aria-label="Power triangle">
+        <h2>Power triangle <span class="fi">tehokolmio</span></h2>
+        <canvas id="cPow" aria-label="Active, reactive and apparent power triangle"></canvas>
+        <div class="formula">P = pätöteho (W) · Q = loisteho (var) · S = näennäisteho (VA)</div>
+      </section>
+
+      <!-- Panel E: Math sidebar -->
+      <section class="panel math" aria-label="Live calculations">
+        <h2>Live math <span class="fi">laskenta</span></h2>
+        <div class="body" id="mathBody"></div>
+      </section>
+    </div>
+
+  </div>
+</div>
+
+<div id="tip" role="tooltip"></div>
+
+<script>
+(() => {
+  // ---------- state ----------
+  const S = {
+    Vm: 100, Pv: 0,          // volts, degrees
+    Im: 5,  Pi: -45,
+    f: 0.5,
+    t: 0,
+    playing: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    showV: true, showI: true,
+  };
+
+  const D2R = Math.PI/180, R2D = 180/Math.PI;
+  const $ = id => document.getElementById(id);
+  const tip = $('tip');
+
+  // ---------- controls ----------
+  function bindSlider(id, key, fmt, outId){
+    const el = $(id), out = $(outId);
+    const upd = () => { S[key] = parseFloat(el.value); out.textContent = fmt(S[key]); };
+    el.addEventListener('input', upd); upd();
+  }
+  bindSlider('Vm','Vm', v=>v.toFixed(0)+' V', 'oVm');
+  bindSlider('Pv','Pv', v=>v.toFixed(0)+'°',  'oPv');
+  bindSlider('Im','Im', v=>v.toFixed(1)+' A', 'oIm');
+  bindSlider('Pi','Pi', v=>v.toFixed(0)+'°',  'oPi');
+  bindSlider('F','f',  v=>v.toFixed(2)+' Hz','oF');
+
+  $('showV').addEventListener('change', e => S.showV = e.target.checked);
+  $('showI').addEventListener('change', e => S.showI = e.target.checked);
+
+  const playBtn = $('playBtn');
+  function setPlay(p){
+    S.playing = p;
+    playBtn.textContent = p ? '⏸ Pause' : '▶ Play';
+    playBtn.setAttribute('aria-pressed', String(p));
+  }
+  playBtn.addEventListener('click', () => setPlay(!S.playing));
+  setPlay(S.playing);
+
+  // ---------- canvas plumbing (hi-DPI) ----------
+  function fitCanvas(cv, aspect){
+    const dpr = window.devicePixelRatio || 1;
+    const w = cv.clientWidth || cv.parentElement.clientWidth;
+    const h = Math.round(w * aspect);
+    cv.style.height = h + 'px';
+    if (cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)){
+      cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr);
+    }
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    return {ctx, w, h};
+  }
+
+  const cTime = $('cTime'), cPlane = $('cPlane'), cPow = $('cPow');
+
+  const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const COL = {
+    v: css('--voltage'), i: css('--current'),
+    grid: css('--grid'), gridS: css('--grid-strong'),
+    ink: css('--ink'), muted: css('--muted'),
+    p: css('--p-col'), q: css('--q-col'), s: css('--s-col'),
+  };
+
+  // ---------- math helpers ----------
+  const vOf = t => S.Vm * Math.cos(2*Math.PI*S.f*t + S.Pv*D2R);
+  const iOf = t => S.Im * Math.cos(2*Math.PI*S.f*t + S.Pi*D2R);
+  const theta = () => {            // power factor angle, wrapped to (-180,180]
+    let th = S.Pv - S.Pi;
+    while (th > 180) th -= 360;
+    while (th <= -180) th += 360;
+    return th;
+  };
+
+  // ---------- Panel B: time domain ----------
+  const timeHot = {x:null};
+  function drawTime(){
+    const {ctx,w,h} = fitCanvas(cTime, 0.42);
+    ctx.clearRect(0,0,w,h);
+    const padL=44, padR=12, padT=12, padB=24;
+    const gw = w-padL-padR, gh = h-padT-padB;
+    const T = 1/S.f, win = 3*T;                       // show 3 periods
+    const t0 = Math.floor(S.t/win)*win;               // window start (wave static per sweep)
+    const yMax = Math.max(S.Vm, 1) * 1.15;
+    const xOf = t => padL + (t-t0)/win * gw;
+    const yOfV = val => padT + gh/2 - (val/yMax)*(gh/2);
+
+    // grid
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = COL.grid;
+    ctx.beginPath();
+    for(let k=0;k<=6;k++){ const x = padL + k*gw/6; ctx.moveTo(x,padT); ctx.lineTo(x,padT+gh); }
+    for(let k=0;k<=4;k++){ const y = padT + k*gh/4; ctx.moveTo(padL,y); ctx.lineTo(padL+gw,y); }
+    ctx.stroke();
+    // axes
+    ctx.strokeStyle = COL.gridS;
+    ctx.beginPath();
+    ctx.moveTo(padL, padT+gh/2); ctx.lineTo(padL+gw, padT+gh/2); // t axis
+    ctx.moveTo(padL, padT); ctx.lineTo(padL, padT+gh);           // value axis
+    ctx.stroke();
+
+    // axis labels
+    ctx.fillStyle = COL.muted;
+    ctx.font = '10.5px ' + getComputedStyle(document.body).getPropertyValue('--mono');
+    ctx.textAlign='center';
+    for(let k=0;k<=6;k+=2){
+      const tt = t0 + k*win/6;
+      ctx.fillText(tt.toFixed(1)+'s', padL + k*gw/6, h-8);
+    }
+    ctx.textAlign='right';
+    ctx.fillText('+'+yMax.toFixed(0)+' V', padL-6, padT+9);
+    ctx.fillText('0', padL-6, padT+gh/2+4);
+    ctx.fillText('−'+yMax.toFixed(0)+' V', padL-6, padT+gh-2);
+
+    // waveforms
+    const N = Math.max(200, Math.floor(gw));
+    function trace(fn, scale, color){
+      ctx.strokeStyle = color; ctx.lineWidth = 2;
+      ctx.beginPath();
+      for(let k=0;k<=N;k++){
+        const tt = t0 + k/N*win;
+        const x = xOf(tt), y = yOfV(fn(tt)*scale);
+        k? ctx.lineTo(x,y) : ctx.moveTo(x,y);
+      }
+      ctx.stroke();
+    }
+    const iPlotScale = yMax*0.85/10; // fixed scale: full-slider current (10 A) ≈ chart height
+    if (S.showI) trace(iOf, iPlotScale, COL.i);
+    if (S.showV) trace(vOf, 1, COL.v);
+
+    // playhead
+    const xt = xOf(S.t);
+    ctx.strokeStyle = 'rgba(215,225,236,.55)';
+    ctx.setLineDash([4,4]); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(xt,padT); ctx.lineTo(xt,padT+gh); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // live dots at playhead = the projection values from Panel C
+    function dot(val, color){
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.arc(xt, yOfV(val), 4.5, 0, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(13,17,23,.9)'; ctx.lineWidth=1.5; ctx.stroke();
+    }
+    if (S.showI) dot(iOf(S.t)*iPlotScale, COL.i);
+    if (S.showV) dot(vOf(S.t), COL.v);
+
+    // current-axis note
+    if (S.showI){
+      ctx.fillStyle = COL.i; ctx.textAlign='left';
+      ctx.fillText('i(t) on its own scale (10 A full height)', padL+6, padT+12);
+    }
+    timeHot.geom = {padL,padT,gw,gh,t0,win,yMax,iPlotScale,xOf,yOfV};
+  }
+
+  // ---------- Panel C: complex plane ----------
+  const planeHot = {};
+  function drawPlane(){
+    const {ctx,w,h} = fitCanvas(cPlane, 1.0);
+    ctx.clearRect(0,0,w,h);
+    const cx = w/2, cy = h/2;
+    const R = Math.min(w,h)/2 - 30;
+
+    // grid rings + axes
+    ctx.strokeStyle = COL.grid; ctx.lineWidth = 1;
+    for(let r=R/3; r<=R; r+=R/3){ ctx.beginPath(); ctx.arc(cx,cy,r,0,7); ctx.stroke(); }
+    ctx.strokeStyle = COL.gridS;
+    ctx.beginPath();
+    ctx.moveTo(cx-R-12,cy); ctx.lineTo(cx+R+12,cy);
+    ctx.moveTo(cx,cy-R-12); ctx.lineTo(cx,cy+R+12);
+    ctx.stroke();
+    ctx.fillStyle = COL.muted;
+    ctx.font = '11px ' + getComputedStyle(document.body).getPropertyValue('--mono');
+    ctx.textAlign='left';  ctx.fillText('Re', cx+R+2, cy-6);
+    ctx.textAlign='center';ctx.fillText('Im (j)', cx, cy-R-16);
+
+    const maxMag = Math.max(S.Vm, 1);
+    const wt = 2*Math.PI*S.f*S.t;
+    const aV = wt + S.Pv*D2R;
+    const aI = wt + S.Pi*D2R;
+    const lenV = R * (S.Vm/maxMag);
+    const lenI = R * 0.95 * (S.Im/10);              // current on its own scale: 10 A ≈ full radius
+
+    function arrow(ang, len, color){
+      const x = cx + len*Math.cos(ang), y = cy - len*Math.sin(ang);
+      ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(x,y); ctx.stroke();
+      // head
+      const ha = 0.42, hl = 11;
+      ctx.beginPath();
+      ctx.moveTo(x,y);
+      ctx.lineTo(x - hl*Math.cos(ang-ha), y + hl*Math.sin(ang-ha));
+      ctx.lineTo(x - hl*Math.cos(ang+ha), y + hl*Math.sin(ang+ha));
+      ctx.closePath(); ctx.fill();
+      return {x,y};
+    }
+
+    // θ arc between I and V (constant while spinning — that's the point)
+    if (S.showV && S.showI && S.Im>0 && S.Vm>0){
+      const th = theta()*D2R;
+      ctx.strokeStyle = COL.s; ctx.lineWidth = 2;
+      ctx.beginPath();
+      // canvas arcs are clockwise-positive in screen coords; our math angles are CCW
+      ctx.arc(cx, cy, R*0.28, -aI, -aV, th>0);
+      ctx.stroke();
+      const mid = (aI+aV)/2;
+      ctx.fillStyle = COL.s;
+      ctx.fillText('θ='+theta().toFixed(0)+'°', cx + R*0.40*Math.cos(mid), cy - R*0.40*Math.sin(mid));
+    }
+
+    let tipV=null, tipI=null;
+    if (S.showI && S.Im>0) tipI = arrow(aI, lenI, COL.i);
+    if (S.showV && S.Vm>0) tipV = arrow(aV, lenV, COL.v);
+
+    // projection of V onto Re axis
+    if (tipV){
+      ctx.setLineDash([4,4]); ctx.lineWidth=1.2; ctx.strokeStyle='rgba(255,95,86,.8)';
+      ctx.beginPath(); ctx.moveTo(tipV.x, tipV.y); ctx.lineTo(tipV.x, cy); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = COL.v;
+      ctx.beginPath(); ctx.arc(tipV.x, cy, 4.5, 0, 7); ctx.fill();
+      ctx.strokeStyle='rgba(13,17,23,.9)'; ctx.lineWidth=1.5; ctx.stroke();
+      ctx.textAlign = tipV.x > cx ? 'left' : 'right';
+      ctx.fillText('Re{V}='+vOf(S.t).toFixed(0)+' V', tipV.x + (tipV.x>cx?6:-6), cy+16);
+    }
+    // projection of I onto Re axis (subtler)
+    if (tipI){
+      ctx.setLineDash([3,5]); ctx.lineWidth=1; ctx.strokeStyle='rgba(78,163,255,.55)';
+      ctx.beginPath(); ctx.moveTo(tipI.x, tipI.y); ctx.lineTo(tipI.x, cy); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = COL.i;
+      ctx.beginPath(); ctx.arc(tipI.x, cy, 3.5, 0, 7); ctx.fill();
+    }
+
+    // rotation cue
+    ctx.fillStyle = COL.muted; ctx.textAlign='left';
+    ctx.fillText('ω ↺ counterclockwise', 10, h-10);
+
+    planeHot.tipV = tipV; planeHot.tipI = tipI;
+  }
+
+  // ---------- Panel D: power triangle ----------
+  const powHot = {};
+  function drawPow(){
+    const {ctx,w,h} = fitCanvas(cPow, 0.62);
+    ctx.clearRect(0,0,w,h);
+    const Vr = S.Vm/Math.SQRT2, Ir = S.Im/Math.SQRT2;
+    const Sva = Vr*Ir;
+    const th = theta()*D2R;
+    const P = Sva*Math.cos(th), Q = Sva*Math.sin(th);
+
+    const padL=46, padR=16, padT=18, padB=30;
+    const gw=w-padL-padR, gh=h-padT-padB;
+    const maxS = Math.max(Sva, 1);
+    const scale = Math.min(gw/maxS, (gh/2)/maxS);
+    const ox = padL, oy = padT + gh/2;
+
+    // axes
+    ctx.strokeStyle = COL.gridS; ctx.lineWidth=1;
+    ctx.beginPath();
+    ctx.moveTo(ox, padT); ctx.lineTo(ox, padT+gh);
+    ctx.moveTo(ox, oy); ctx.lineTo(ox+gw, oy);
+    ctx.stroke();
+    ctx.fillStyle = COL.muted;
+    ctx.font='10.5px '+getComputedStyle(document.body).getPropertyValue('--mono');
+    ctx.textAlign='left';
+    ctx.fillText('P (W) →', ox+gw-52, oy+16);
+    ctx.save(); ctx.translate(ox-30, padT+14); ctx.fillText('Q (var) ↑',0,0); ctx.restore();
+
+    const px = ox + P*scale, qy = oy - Q*scale;
+
+    // triangle fill
+    ctx.fillStyle = 'rgba(255,206,107,.08)';
+    ctx.beginPath(); ctx.moveTo(ox,oy); ctx.lineTo(px,oy); ctx.lineTo(px,qy); ctx.closePath(); ctx.fill();
+
+    // P side
+    ctx.strokeStyle = COL.p; ctx.lineWidth=3;
+    ctx.beginPath(); ctx.moveTo(ox,oy); ctx.lineTo(px,oy); ctx.stroke();
+    // Q side
+    ctx.strokeStyle = COL.q;
+    ctx.beginPath(); ctx.moveTo(px,oy); ctx.lineTo(px,qy); ctx.stroke();
+    // S hypotenuse
+    ctx.strokeStyle = COL.s;
+    ctx.beginPath(); ctx.moveTo(ox,oy); ctx.lineTo(px,qy); ctx.stroke();
+
+    // θ arc at origin
+    ctx.strokeStyle = COL.s; ctx.lineWidth=1.5;
+    const r0 = Math.min(34, Math.abs(P)*scale*0.5+8);
+    ctx.beginPath(); ctx.arc(ox,oy,r0, 0, -th, th>0); ctx.stroke();
+    ctx.fillStyle = COL.s;
+    ctx.fillText('θ', ox + (r0+8)*Math.cos(th/2), oy - (r0+8)*Math.sin(th/2)+4);
+
+    // labels
+    ctx.fillStyle=COL.p; ctx.textAlign='center';
+    ctx.fillText('P = '+P.toFixed(0)+' W', (ox+px)/2, oy+16);
+    ctx.fillStyle=COL.q; ctx.textAlign='left';
+    ctx.fillText('Q = '+Q.toFixed(0)+' var', px+8, (oy+qy)/2+4);
+    ctx.fillStyle=COL.s; ctx.textAlign='right';
+    const mx=(ox+px)/2, my=(oy+qy)/2;
+    ctx.fillText('S = '+Sva.toFixed(0)+' VA', mx-6, my - 8*Math.sign(Q||1));
+
+    powHot.vals = {P,Q,S:Sva,th:theta()};
+    powHot.geom = {ox,oy,px,qy};
+  }
+
+  // ---------- Panel E: live math ----------
+  const mathBody = $('mathBody');
+  function fmtPolar(mag, ang){ return mag.toFixed(1)+' ∠ '+ang.toFixed(1)+'°'; }
+  function drawMath(){
+    const th = theta(), thR = th*D2R;
+    const Vr = S.Vm/Math.SQRT2, Ir = S.Im/Math.SQRT2;
+    const Sva = Vr*Ir, P = Sva*Math.cos(thR), Q = Sva*Math.sin(thR);
+    const vRe = S.Vm*Math.cos(S.Pv*D2R), vIm = S.Vm*Math.sin(S.Pv*D2R);
+    const iRe = S.Im*Math.cos(S.Pi*D2R), iIm = S.Im*Math.sin(S.Pi*D2R);
+    const pf = Math.cos(thR);
+    const lagLead = th>1 ? 'lagging (inductive)' : th<-1 ? 'leading (capacitive)' : 'in phase (resistive)';
+
+    mathBody.innerHTML = `
+      <div class="blk v">
+        <h3>Voltage phasor</h3>
+        <div class="cv"><b>V</b> = ${fmtPolar(S.Vm, S.Pv)} V</div>
+        <div class="cv">&nbsp;&nbsp;= ${S.Vm.toFixed(0)}(cos ${S.Pv}° + j sin ${S.Pv}°)</div>
+        <div class="cv">&nbsp;&nbsp;= ${vRe.toFixed(1)} ${vIm<0?'−':'+'} j${Math.abs(vIm).toFixed(1)} V</div>
+        <div>v(t) now = Re{<b>V</b>e<sup>jωt</sup>} = <span class="cv">${vOf(S.t).toFixed(1)} V</span></div>
+      </div>
+      <div class="blk i">
+        <h3>Current phasor</h3>
+        <div class="ci"><b>I</b> = ${fmtPolar(S.Im, S.Pi)} A</div>
+        <div class="ci">&nbsp;&nbsp;= ${iRe.toFixed(2)} ${iIm<0?'−':'+'} j${Math.abs(iIm).toFixed(2)} A</div>
+        <div>i(t) now = <span class="ci">${iOf(S.t).toFixed(2)} A</span></div>
+      </div>
+      <div class="blk p">
+        <h3>Power · θ = φ<sub>v</sub> − φ<sub>i</sub> = ${th.toFixed(1)}°</h3>
+        <div>V<sub>rms</sub> = ${S.Vm.toFixed(0)}/√2 = ${Vr.toFixed(1)} V,&nbsp; I<sub>rms</sub> = ${Ir.toFixed(2)} A</div>
+        <div class="cp">P = V<sub>rms</sub>I<sub>rms</sub> cos θ = ${P.toFixed(1)} W</div>
+        <div class="cq">Q = V<sub>rms</sub>I<sub>rms</sub> sin θ = ${Q.toFixed(1)} var</div>
+        <div class="cs">S = V<sub>rms</sub>I<sub>rms</sub> = ${Sva.toFixed(1)} VA</div>
+        <div>pf = cos θ = ${pf.toFixed(3)} — ${lagLead}</div>
+      </div>`;
+  }
+
+  // ---------- tooltips ----------
+  function showTip(x, y, text){
+    tip.textContent = text;
+    tip.style.display = 'block';
+    const pad = 14;
+    tip.style.left = Math.min(x+pad, window.innerWidth - tip.offsetWidth - 8) + 'px';
+    tip.style.top  = Math.min(y+pad, window.innerHeight - tip.offsetHeight - 8) + 'px';
+  }
+  const hideTip = () => tip.style.display = 'none';
+
+  cPlane.addEventListener('mousemove', e => {
+    const r = cPlane.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    const near = (p) => p && Math.hypot(x-p.x, y-p.y) < 16;
+    if (near(planeHot.tipV)) showTip(e.clientX, e.clientY, `V phasor\nVm = ${S.Vm.toFixed(0)} V\n∠ = ${(S.Pv)}° (+ωt)`);
+    else if (near(planeHot.tipI)) showTip(e.clientX, e.clientY, `I phasor\nIm = ${S.Im.toFixed(1)} A\n∠ = ${(S.Pi)}° (+ωt)`);
+    else hideTip();
+  });
+  cPlane.addEventListener('mouseleave', hideTip);
+
+  cTime.addEventListener('mousemove', e => {
+    const g = timeHot.geom; if(!g) return;
+    const r = cTime.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    if (x < g.padL || x > g.padL+g.gw) { hideTip(); return; }
+    const tt = g.t0 + (x-g.padL)/g.gw * g.win;
+    showTip(e.clientX, e.clientY,
+      `t = ${tt.toFixed(2)} s\nv = ${vOf(tt).toFixed(1)} V\ni = ${iOf(tt).toFixed(2)} A`);
+  });
+  cTime.addEventListener('mouseleave', hideTip);
+
+  cPow.addEventListener('mousemove', e => {
+    const v = powHot.vals; if(!v) return;
+    showTip(e.clientX, e.clientY,
+      `S = ${v.S.toFixed(1)} VA\nP = ${v.P.toFixed(1)} W\nQ = ${v.Q.toFixed(1)} var\nθ = ${v.th.toFixed(1)}°  pf = ${Math.cos(v.th*D2R).toFixed(3)}`);
+  });
+  cPow.addEventListener('mouseleave', hideTip);
+
+  // ---------- main loop ----------
+  let last = performance.now(), mathClock = 0;
+  const tRead = $('tRead'), wtRead = $('wtRead');
+  function frame(now){
+    const dt = Math.min((now-last)/1000, 0.05);
+    last = now;
+    if (S.playing) S.t += dt;
+    tRead.textContent = S.t.toFixed(3);
+    wtRead.textContent = (((2*Math.PI*S.f*S.t)*R2D) % 360).toFixed(0) + '°';
+    drawTime(); drawPlane(); drawPow();
+    mathClock += dt;
+    if (mathClock > 0.1){ drawMath(); mathClock = 0; }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  window.addEventListener('resize', () => { drawTime(); drawPlane(); drawPow(); });
+})();
+</script>
+</body>
+</html>
